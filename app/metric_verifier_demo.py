@@ -4,11 +4,11 @@ from app.metric_invariants import verify_metric
 
 def main():
     sql = """
-    SELECT
-        SUM(orders.total_amount) / COUNT(orders.order_id)
-        AS average_order_value
-    FROM orders
-    """
+SELECT
+    SUM(orders.total_amount) / COUNT(orders.order_id)
+    AS average_order_value
+FROM orders
+"""
 
     result = verify_metric(
         sql,

@@ -2,62 +2,102 @@ import sqlglot
 from sqlglot import exp
 
 
-def check_numerator(tree, contract):
+def get_function_signature(function):
+    function_name = function.sql_name().upper()
+
+    expression = function.this
+
+    if expression is None:
+        return function_name, None
+
+    column_name = expression.sql(dialect="mysql")
+
+    return function_name, column_name
+
+
+def find_ratio_expression(tree):
+    for division in tree.find_all(exp.Div):
+        return division.left, division.right
+
+    return None, None
+
+
+def check_numerator(numerator, contract):
     expected_function = contract["numerator"]["function"]
     expected_column = contract["numerator"]["column"]
 
-    for function in tree.find_all(exp.Func):
-        function_name = function.sql_name().upper()
+    if numerator is None:
+        return {
+            "name": "NUMERATOR_MATCH",
+            "passed": False,
+            "message": "Required numerator was not found.",
+        }
 
-        if function_name == expected_function:
-            expression = function.this
+    if not isinstance(numerator, exp.Func):
+        return {
+            "name": "NUMERATOR_MATCH",
+            "passed": False,
+            "message": "Numerator is not an aggregate function.",
+        }
 
-            if expression is not None:
-                column_name = expression.sql(dialect="mysql")
+    actual_function, actual_column = get_function_signature(numerator)
 
-                if column_name == expected_column:
-                    return {
-                        "name": "NUMERATOR_MATCH",
-                        "passed": True,
-                        "message": "Numerator matches the metric contract.",
-                    }
+    if (
+        actual_function == expected_function
+        and actual_column == expected_column
+    ):
+        return {
+            "name": "NUMERATOR_MATCH",
+            "passed": True,
+            "message": "Numerator matches the metric contract.",
+        }
 
     return {
         "name": "NUMERATOR_MATCH",
         "passed": False,
         "message": (
             f"Expected {expected_function}({expected_column}) "
-            "but the required numerator was not found."
+            f"but detected {actual_function}({actual_column})."
         ),
     }
 
 
-def check_denominator(tree, contract):
+def check_denominator(denominator, contract):
     expected_function = contract["denominator"]["function"]
     expected_column = contract["denominator"]["column"]
 
-    for function in tree.find_all(exp.Func):
-        function_name = function.sql_name().upper()
+    if denominator is None:
+        return {
+            "name": "DENOMINATOR_MATCH",
+            "passed": False,
+            "message": "Required denominator was not found.",
+        }
 
-        if function_name == expected_function:
-            expression = function.this
+    if not isinstance(denominator, exp.Func):
+        return {
+            "name": "DENOMINATOR_MATCH",
+            "passed": False,
+            "message": "Denominator is not an aggregate function.",
+        }
 
-            if expression is not None:
-                column_name = expression.sql(dialect="mysql")
+    actual_function, actual_column = get_function_signature(denominator)
 
-                if column_name == expected_column:
-                    return {
-                        "name": "DENOMINATOR_MATCH",
-                        "passed": True,
-                        "message": "Denominator matches the metric contract.",
-                    }
+    if (
+        actual_function == expected_function
+        and actual_column == expected_column
+    ):
+        return {
+            "name": "DENOMINATOR_MATCH",
+            "passed": True,
+            "message": "Denominator matches the metric contract.",
+        }
 
     return {
         "name": "DENOMINATOR_MATCH",
         "passed": False,
         "message": (
             f"Expected {expected_function}({expected_column}) "
-            "but the required denominator was not found."
+            f"but detected {actual_function}({actual_column})."
         ),
     }
 
@@ -65,9 +105,37 @@ def check_denominator(tree, contract):
 def verify_metric(sql, contract):
     tree = sqlglot.parse_one(sql, dialect="mysql")
 
+    numerator, denominator = find_ratio_expression(tree)
+
+    if numerator is None or denominator is None:
+        return {
+            "metric": contract["metric"],
+            "passed": False,
+            "checks": [
+                {
+                    "name": "RATIO_STRUCTURE",
+                    "passed": False,
+                    "message": (
+                        "Could not find the expected "
+                        "numerator/denominator division."
+                    ),
+                }
+            ],
+        }
+
+    numerator_check = check_numerator(
+        numerator,
+        contract,
+    )
+
+    denominator_check = check_denominator(
+        denominator,
+        contract,
+    )
+
     checks = [
-        check_numerator(tree, contract),
-        check_denominator(tree, contract),
+        numerator_check,
+        denominator_check,
     ]
 
     return {
