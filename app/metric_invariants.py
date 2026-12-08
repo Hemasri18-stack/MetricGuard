@@ -21,6 +21,21 @@ def find_ratio_expression(tree):
 
     return None, None
 
+def normalize_expression(expression):
+
+    if isinstance(expression, exp.Nullif):
+
+        value_expression = expression.this
+        zero_expression = expression.expression
+
+        if (
+            isinstance(zero_expression, exp.Literal)
+            and zero_expression.is_number
+            and zero_expression.this == "0"
+        ):
+            return normalize_expression(value_expression)
+
+    return expression
 
 def check_numerator(numerator, contract):
     expected_function = contract["numerator"]["function"]
@@ -102,10 +117,68 @@ def check_denominator(denominator, contract):
     }
 
 
+
 def verify_metric(sql, contract):
     tree = sqlglot.parse_one(sql, dialect="mysql")
 
+    # AGGREGATION-BASED METRIC
+
+    # AGGREGATION-BASED METRIC
+    if "aggregation" in contract:
+
+        aggregation = contract["aggregation"]
+
+        expected_function = aggregation["function"]
+        expected_column = aggregation["column"]
+
+        found = False
+
+        # Inspect only top-level SELECT expressions.
+        for projection in tree.expressions:
+
+            # Remove the output alias, if present.
+            if isinstance(projection, exp.Alias):
+                projection = projection.this
+
+            # Require the selected expression itself
+            # to be the expected aggregate.
+            if isinstance(projection, exp.Func):
+
+                actual_function, actual_column = (
+                    get_function_signature(projection)
+                )
+
+                if (
+                    actual_function == expected_function
+                    and actual_column == expected_column
+                ):
+                    found = True
+                    break
+
+        checks = [{
+            "name": "AGGREGATION_MATCH",
+            "passed": found,
+            "message": (
+                "Aggregation matches the metric contract."
+                if found
+                else (
+                    f"Expected selected expression "
+                    f"{expected_function}({expected_column})."
+                )
+            ),
+        }]
+
+        return {
+            "metric": contract["metric"],
+            "passed": found,
+            "checks": checks,
+        }
+
+    # RATIO-BASED METRIC
     numerator, denominator = find_ratio_expression(tree)
+
+    numerator = normalize_expression(numerator)
+    denominator = normalize_expression(denominator)
 
     if numerator is None or denominator is None:
         return {

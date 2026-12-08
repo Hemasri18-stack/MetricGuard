@@ -12,3 +12,14 @@ AVERAGE_ORDER_VALUE_CONTRACT = {
     },
     "grain": "order",
 }
+
+TOTAL_ORDER_VALUE_CONTRACT = {
+    "metric": "total_order_value",
+    "entity": "order",
+    "measure": "orders.total_amount",
+    "aggregation": {
+        "function": "SUM",
+        "column": "orders.total_amount",
+    },
+    "grain": "order",
+}

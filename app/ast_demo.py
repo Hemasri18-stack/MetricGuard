@@ -4,10 +4,9 @@ from sqlglot import exp
 
 sql = """
 SELECT
-    region,
-    COUNT(DISTINCT customer_id) AS customers
+    SUM(orders.total_amount) / COUNT(orders.order_id)
+    AS average_order_value
 FROM orders
-GROUP BY region
 """
 
 tree = sqlglot.parse_one(sql, dialect="mysql")
